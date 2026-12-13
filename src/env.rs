@@ -4,6 +4,9 @@ use libc::{self, c_int};
 
 use crate::{ffi, Error};
 
+/// Callback table from the pinned RocksDB execution API.
+pub type Execution = ffi::rocksdb_execution_t;
+
 /// An Env is an interface used by the rocksdb implementation to access
 /// operating system functionality like the filesystem etc. Callers
 /// may wish to provide a custom Env object when opening a database to
@@ -69,6 +72,16 @@ impl Env {
     ///
     pub unsafe fn from_raw(env: *mut ffi::rocksdb_env_t) -> Self {
         Self(Arc::new(EnvWrapper { inner: env }))
+    }
+
+    /// Create an environment with a custom executor and the default filesystem.
+    ///
+    /// # Safety
+    /// All callbacks must be present and satisfy the contract in rocksdb/execution.h.
+    /// In particular they must not unwind, and handles must stay in one execution
+    /// context until all users have finished and detached work has drained.
+    pub unsafe fn with_execution(callbacks: &'static Execution) -> Self {
+        unsafe { Self::from_raw(ffi::rocksdb_create_execution_env(callbacks)) }
     }
 
     /// Sets the number of background worker threads of a specific thread pool for this environment.

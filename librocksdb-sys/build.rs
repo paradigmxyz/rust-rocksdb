@@ -27,13 +27,10 @@ fn fail_on_empty_directory(name: &str) {
     }
 }
 
-fn rocksdb_include_dir() -> String {
-    env::var("ROCKSDB_INCLUDE_DIR").unwrap_or_else(|_| "rocksdb/include".to_string())
-}
-
 fn bindgen_rocksdb() {
     let bindings = bindgen::Builder::default()
-        .header(rocksdb_include_dir() + "/rocksdb/c.h")
+        .header("rocksdb/include/rocksdb/c.h")
+        .header("rocksdb/include/rocksdb/execution.h")
         .derive_debug(false)
         .blocklist_type("max_align_t") // https://github.com/rust-lang-nursery/rust-bindgen/issues/550
         .ctypes_prefix("libc")
@@ -400,26 +397,11 @@ fn main() {
         update_submodules();
     }
     bindgen_rocksdb();
-    let target = env::var("TARGET").unwrap();
-
-    if !try_to_find_and_link_lib("ROCKSDB") {
-        // rocksdb only works with the prebuilt rocksdb system lib on freebsd.
-        // we don't need to rebuild rocksdb
-        if target.contains("freebsd") {
-            println!("cargo:rustc-link-search=native=/usr/local/lib");
-            let mode = match env::var_os("ROCKSDB_STATIC") {
-                Some(_) => "static",
-                None => "dylib",
-            };
-            println!("cargo:rustc-link-lib={mode}=rocksdb");
-
-            return;
-        }
-
-        println!("cargo:rerun-if-changed=rocksdb/");
-        fail_on_empty_directory("rocksdb");
-        build_rocksdb();
-    }
+    // Keep the execution API and its implementation at the same revision.
+    // An external library may have the same version but not the Env extensions.
+    println!("cargo:rerun-if-changed=rocksdb/");
+    fail_on_empty_directory("rocksdb");
+    build_rocksdb();
     if cfg!(feature = "snappy") && !try_to_find_and_link_lib("SNAPPY") {
         println!("cargo:rerun-if-changed=snappy/");
         fail_on_empty_directory("snappy");
